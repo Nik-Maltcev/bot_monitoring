@@ -21,8 +21,11 @@ user_db = {}
 ADMIN_ID = 466496291
 BOT_TOKEN = "8466891348:AAF76p1bOtMw30VrDR_7bVP81kPTU9Tf-lg"
 
-# Conversation states for admin
+# Conversation states
+# Admin states
 CHOOSING, TYPING_REPLY = range(2)
+# User registration states
+GETTING_PHONE = range(2, 3)
 
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -40,19 +43,41 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         reply_markup=reply_markup,
     )
 
-async def button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    """Parses the CallbackQuery and updates the message text."""
+async def agree_button(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """Asks for phone number after user agrees."""
     query = update.callback_query
     await query.answer()
+    user_id = query.from_user.id
 
-    if query.data == 'agree':
-        user_id = query.from_user.id
-        if user_id not in user_db or not user_db[user_id].get("agreed"):
-            user_db[user_id] = {"agreed": True, "username": query.from_user.username or "N/A"}
-            await query.edit_message_text(text="Мониторинг успешно запущен.")
-            logger.info(f"User {user_id} ({user_db[user_id]['username']}) agreed and was added to the database.")
-        else:
-            await query.edit_message_text(text="Вы уже запустили мониторинг.")
+    if user_id in user_db and user_db[user_id].get("agreed"):
+        await query.edit_message_text(text="Вы уже запустили мониторинг.")
+        return ConversationHandler.END
+
+    # Store basic user info
+    user_db[user_id] = {"agreed": False, "username": query.from_user.username or "N/A"}
+
+    await query.edit_message_text(text="Спасибо. Теперь, пожалуйста, введите ваш номер телефона.")
+
+    return GETTING_PHONE
+
+async def get_phone(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """Stores the phone number and ends the registration conversation."""
+    user = update.effective_user
+    phone_number = update.message.text
+
+    # Basic validation for a phone number (can be improved)
+    if not phone_number.replace('+', '').isdigit() or not (7 < len(phone_number) < 15):
+        await update.message.reply_text("Это не похоже на номер телефона. Пожалуйста, попробуйте еще раз или введите /cancel для отмены.")
+        return GETTING_PHONE
+
+    user_db[user.id]["phone"] = phone_number
+    user_db[user.id]["agreed"] = True # Finalize agreement
+
+    await update.message.reply_text("Мониторинг успешно запущен!")
+
+    logger.info(f"User {user.id} ({user_db[user.id]['username']}) agreed and provided phone number.")
+    return ConversationHandler.END
+
 
 async def admin_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     """Starts the admin conversation to send a message to a user."""
@@ -62,7 +87,8 @@ async def admin_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int
 
     user_list = "Пользователи, которые запустили бота:\n\n"
     for uid, udata in user_db.items():
-        user_list += f"ID: {uid}\nИмя пользователя: @{udata.get('username', 'N/A')}\n---\n"
+        phone = udata.get('phone', 'Не указан')
+        user_list += f"ID: {uid}\nИмя пользователя: @{udata.get('username', 'N/A')}\nТелефон: {phone}\n---\n"
 
     await update.message.reply_text(user_list)
     await update.message.reply_text("Пожалуйста, введите ID пользователя, которому вы хотите отправить сообщение, или /cancel для отмены.")
@@ -118,7 +144,7 @@ def main() -> None:
     application = Application.builder().token(BOT_TOKEN).build()
 
     # Admin conversation handler
-    conv_handler = ConversationHandler(
+    admin_conv_handler = ConversationHandler(
         entry_points=[CommandHandler("start", admin_start, filters=filters.User(user_id=ADMIN_ID))],
         states={
             CHOOSING: [MessageHandler(filters.TEXT & ~filters.COMMAND, choose_user)],
@@ -127,11 +153,21 @@ def main() -> None:
         fallbacks=[CommandHandler("cancel", cancel)],
     )
 
-    application.add_handler(conv_handler)
+    # User registration conversation handler
+    user_reg_conv_handler = ConversationHandler(
+        entry_points=[CallbackQueryHandler(agree_button, pattern='^agree$')],
+        states={
+            GETTING_PHONE: [MessageHandler(filters.TEXT & ~filters.COMMAND, get_phone)],
+        },
+        fallbacks=[CommandHandler("cancel", cancel)],
+    )
+
+    application.add_handler(admin_conv_handler)
+    application.add_handler(user_reg_conv_handler)
 
     # Regular user handlers
     application.add_handler(CommandHandler("start", start))
-    application.add_handler(CallbackQueryHandler(button))
+    # The old CallbackQueryHandler is now replaced by the user_reg_conv_handler entry point
 
     # Run the bot until the user presses Ctrl-C
     logger.info("Bot is starting...")
