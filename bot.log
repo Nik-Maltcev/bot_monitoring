@@ -1,0 +1,5 @@
+2025-09-15 12:39:18,332 - __main__ - INFO - Bot is starting...
+2025-09-15 12:39:18,701 - httpx - INFO - HTTP Request: POST https://api.telegram.org/bot8466891348:AAF76p1bOtMw30VrDR_7bVP81kPTU9Tf-lg/getMe "HTTP/1.1 200 OK"
+2025-09-15 12:39:18,817 - httpx - INFO - HTTP Request: POST https://api.telegram.org/bot8466891348:AAF76p1bOtMw30VrDR_7bVP81kPTU9Tf-lg/deleteWebhook "HTTP/1.1 200 OK"
+2025-09-15 12:39:18,819 - telegram.ext.Application - INFO - Application started
+2025-09-15 12:39:19,170 - httpx - INFO - HTTP Request: POST https://api.telegram.org/bot8466891348:AAF76p1bOtMw30VrDR_7bVP81kPTU9Tf-lg/getUpdates "HTTP/1.1 200 OK"
