@@ -78,9 +78,15 @@ async def get_phone(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
     logger.info(f"User {user.id} ({user_db[user.id]['username']}) agreed and provided phone number.")
     return ConversationHandler.END
 
+async def admin_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
+    """Shows a welcome message to the admin."""
+    await update.message.reply_text(
+        "Добро пожаловать, администратор!\n"
+        "Используйте /list, чтобы посмотреть список пользователей и отправить им сообщение."
+    )
 
-async def admin_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
-    """Starts the admin conversation to send a message to a user."""
+async def list_users(update: Update, context: ContextTypes.DEFAULT_TYPE) -> int:
+    """Shows the list of users and starts the admin conversation."""
     if not user_db:
         await update.message.reply_text("Пока ни один пользователь не запустил бота.")
         return ConversationHandler.END
@@ -143,9 +149,9 @@ def main() -> None:
 
     application = Application.builder().token(BOT_TOKEN).build()
 
-    # Admin conversation handler
+    # Admin conversation handler for listing users and sending messages
     admin_conv_handler = ConversationHandler(
-        entry_points=[CommandHandler("start", admin_start, filters=filters.User(user_id=ADMIN_ID))],
+        entry_points=[CommandHandler("list", list_users, filters=filters.User(user_id=ADMIN_ID))],
         states={
             CHOOSING: [MessageHandler(filters.TEXT & ~filters.COMMAND, choose_user)],
             TYPING_REPLY: [MessageHandler(filters.TEXT & ~filters.COMMAND, send_message_to_user)],
@@ -163,11 +169,11 @@ def main() -> None:
     )
 
     application.add_handler(admin_conv_handler)
+    application.add_handler(CommandHandler("start", admin_start, filters=filters.User(user_id=ADMIN_ID)))
     application.add_handler(user_reg_conv_handler)
 
     # Regular user handlers
-    application.add_handler(CommandHandler("start", start))
-    # The old CallbackQueryHandler is now replaced by the user_reg_conv_handler entry point
+    application.add_handler(CommandHandler("start", start, filters=~filters.User(user_id=ADMIN_ID)))
 
     # Run the bot until the user presses Ctrl-C
     logger.info("Bot is starting...")
